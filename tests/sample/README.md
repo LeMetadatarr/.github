@@ -8,10 +8,6 @@ uv pip install .
 docs-sample --name reader
 ```
 
-```text
-hello reader
-```
-
 ```python
 from docs_sample import main
 

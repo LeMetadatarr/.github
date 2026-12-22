@@ -9,6 +9,7 @@ description = "Sample package for the test of the docs examples workflow"
 
 [project.scripts]
 docs-sample = "docs_sample:main"
+docs-nohelp = "docs_sample:nohelp"
 
 [tool.setuptools]
 py-modules = ["docs_sample"]

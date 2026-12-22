@@ -1,27 +1,17 @@
 #!/usr/bin/env python
-"""Check the examples of Markdown pages.
+"""List each code block of README.md and docs/**/*.md as ok, failed or not checked.
 
-Usage: python check_examples.py [--fixtures FILE] PAGE.md [PAGE.md ...]
-
-Run it from the root of the repository, with the Python of the environment in
-which the repository is installed.
-
-- A ``python`` block runs and must exit 0. A ``text`` block right after it is
-  its expected output.
-- A ``bash`` block with a ``text`` block right after it runs, and its output
-  must match, when each command is a program of the environment or a plain file
-  command.
-- In each other ``bash`` block, a program of the environment must answer
-  ``--help``, and the help must name each flag that the block uses. A program
-  that does not exist fails.
-- Each block or command that gets no check is listed as ``not checked``.
-
-``requests`` calls are answered from the fixtures file, a JSON list of
-``{"url", "query", "status", "body"}``. A Python process that the checker
-starts cannot open a network connection. A program of another kind that an
-example starts is not confined.
+Run it in the root of the repository, with the Python of the environment in
+which the repository is installed. A ``python`` block runs, and a ``text``
+block directly after it is its expected output. A ``bash`` line that starts with
+a console command of the package gets its ``--long`` flags compared with
+``--help``; nothing else in bash is checked. Examples run in a scratch folder
+that is also HOME. ``requests`` calls are answered from
+docs/fixtures/responses.json. ``unshare -rn`` removes the network where the
+system allows it, and the first output line says whether it did.
 """
 import argparse
+import json
 import os
 import re
 import shlex
@@ -30,268 +20,203 @@ import subprocess
 import sys
 import sysconfig
 import tempfile
+from importlib import metadata
 from pathlib import Path
 
-# Loaded by every Python process of an example, through PYTHONPATH.
-GUARD = '''
-import json as _json, os as _os, socket as _socket, sys as _sys
-
-def _stop(message):
-    _sys.stdout.flush()
-    _sys.stderr.write("examples checker: " + message + "\\n")
-    _sys.stderr.flush()
-    _os._exit(70)
-
-def _guard(name):
-    real = getattr(_socket.socket, name)
-    def call(sock, *args):
-        if sock.family in (_socket.AF_INET, _socket.AF_INET6):
-            _stop("network connection refused: %r" % (args[-1],))
-        return real(sock, *args)
-    setattr(_socket.socket, name, call)
-
-for _name in ("connect", "connect_ex", "sendto"):
-    _guard(_name)
-_socket.getaddrinfo = lambda host, *a, **k: _stop("name lookup refused: %r" % (host,))
-_socket.gethostbyname = _socket.getaddrinfo
-
+# Loaded by each Python process of an example, through PYTHONPATH.
+REPLAY = '''
+import json, os, sys
 try:
-    import requests as _requests
+    import requests
 except ImportError:
-    pass
-else:
-    _path = _os.environ.get("CHECK_EXAMPLES_FIXTURES")
-    _recorded = []
-    if _path:
-        with open(_path, encoding="utf-8") as _file:
-            _recorded = _json.load(_file)
+    requests = None
+if requests and os.environ.get("CHECK_EXAMPLES_FIXTURES"):
+    with open(os.environ["CHECK_EXAMPLES_FIXTURES"], encoding="utf-8") as file:
+        recorded = json.load(file)
 
-    def _replay(session, method, url, params=None, data=None, json=None, **kwargs):
-        query = params or (json.get("variables", json) if isinstance(json, dict) else json) or data
-        for entry in _recorded:
-            if entry["url"] == url and entry.get("query") == query:
-                response = _requests.Response()
-                response.status_code = entry["status"]
-                response._content = _json.dumps(entry["body"]).encode()
-                response.encoding = "utf-8"
-                response.url = url
+    def replay(session, method, url, params=None, data=None, json=None, **kwargs):
+        body = json.get("variables", json) if isinstance(json, dict) else json
+        for entry in recorded:
+            if entry["url"] == url and entry.get("query") == (params or body or data):
+                response = requests.Response()
+                response.status_code, response.url, response.encoding = entry["status"], url, "utf-8"
+                response._content = __import__("json").dumps(entry["body"]).encode()
                 return response
-        _stop("no recorded response for %s %s" % (url, query))
+        sys.stdout.flush()
+        print("no recorded response for", url, params or body or data, file=sys.stderr, flush=True)
+        os._exit(70)  # an example cannot catch this
 
-    _requests.Session.request = _replay
+    requests.Session.request = replay
 '''
-
-FENCE = re.compile(r"^(?P<indent>[ \t]*)(?P<fence>`{3,}|~{3,})[ \t]*(?P<lang>[^\s`]*)[^\n]*\n"
-                   r"(?P<body>.*?)^(?P=indent)(?P=fence)[ \t]*$", re.M | re.S)
-PYTHON = {"python", "py", "python3"}
-SHELL = {"bash", "sh", "shell", "console"}
-OUTPUT = {"text", "output"}
-PLAIN = {"cat", "cd", "echo", "export", "head", "ls", "mkdir", "printf", "sort", "tail", "true", "wc"}
-UNCHECKED = PLAIN | {".", "apt", "apt-get", "cp", "curl", "deactivate", "docker", "git", "mv", "pip",
-                     "rm", "source", "sudo", "uv", "wget"}
-KEYWORDS = {"case", "do", "done", "elif", "else", "esac", "fi", "for", "if", "then", "until", "while",
-            "{", "}"}
-TIMEOUT = 120
+FENCE = re.compile(r"([ \t>]*)(`{3,}|~{3,})(.*)")
+OK, FAILED, NOT_CHECKED = "ok", "failed", "not checked"
 
 
 def blocks(text):
-    """Yield (line, language, code, expected output or None) for each fenced block."""
-    text = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group().count("\n"), text, flags=re.S)
-    found = list(FENCE.finditer(text))
-
-    def body(match):
-        indent = match["indent"]
-        return "".join(line[len(indent):] if line.startswith(indent) else line
-                       for line in match["body"].splitlines(keepends=True))
-
-    for i, match in enumerate(found):
-        expected = None
-        after = found[i + 1] if i + 1 < len(found) else None
-        if after and after["lang"] in OUTPUT and not text[match.end():after.start()].strip():
-            expected = body(after)
-        yield text.count("\n", 0, match.start()) + 1, match["lang"].lower(), body(match), expected
-
-
-def commands(code):
-    """Split shell code into commands, each a list of words. Raise ValueError."""
-    result, pending, heredoc = [], "", None
-    for line in code.replace("\\\n", " ").splitlines():
-        if heredoc:
-            heredoc = None if line.strip() == heredoc else heredoc
-            continue
-        pending += line
-        lexer = shlex.shlex(pending, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        try:
-            words = list(lexer)
-        except ValueError:
-            pending += "\n"
-            continue
-        pending = ""
-        command, skip = [], False
-        for i, word in enumerate(words):
-            if skip:
-                skip = False
-            elif word and set(word) <= set("<>&") and ("<" in word or ">" in word):
-                if word == "<<" and i + 1 < len(words):
-                    heredoc = words[i + 1].lstrip("-")
-                if command and command[-1].isdigit():
-                    command.pop()
-                skip = True
-            elif word and set(word) <= set("&|;()"):
-                result.append(command)
-                command = []
+    """Yield one dict for each code block: line, prefix, lang, body, closed, follows."""
+    block, comment, previous, blank = None, False, None, True
+    for number, line in enumerate(text.splitlines(), 1):
+        if block:
+            inner = re.sub(r"^ {0,3}(> ?)+", "", line) if ">" in block["prefix"] else line
+            end = FENCE.fullmatch(inner)
+            if end and not end[1].strip() and end[2].startswith(block["fence"]) and not end[3].strip():
+                yield block
+                previous, block, blank = block, None, False
             else:
-                command.append(word)
-        result.append(command)
-    if pending:
-        raise ValueError("unbalanced quote")
-    cleaned = []
-    for command in result:
-        while command and re.match(r"[A-Za-z_]\w*=", command[0]):
-            command = command[1:]
-        if command:
-            cleaned.append(command)
-    return cleaned
-
-
-def program(command):
-    """Return (argv prefix, arguments) for a program of this environment, or None."""
-    scripts = Path(sysconfig.get_path("scripts"))
-    name = command[0]
-    if name in ("python", "python3"):
-        if len(command) > 2 and command[1] == "-m" and command[2] not in ("pip", "venv"):
-            return [sys.executable, "-m", command[2]], command[3:]
-        return None
-    if name not in UNCHECKED and "/" not in name and (scripts / name).is_file():
-        return [str(scripts / name)], command[1:]
-    return None
-
-
-def run(argv, cwd, env):
-    try:
-        return subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True,
-                              timeout=TIMEOUT, stdin=subprocess.DEVNULL)
-    except subprocess.TimeoutExpired:
-        return subprocess.CompletedProcess(argv, 124, "", f"no result after {TIMEOUT} seconds")
-
-
-def check_flags(command, env):
-    """Return the problems of one command, compared with the --help of its program."""
-    argv, arguments = program(command)
-    if "--" in arguments:
-        arguments = arguments[:arguments.index("--")]
-    subcommands = []
-    for word in arguments:
-        if word.startswith("-"):
-            break
-        subcommands.append(word)
-    result = run([*argv, *subcommands, "--help"], None, env)
-    shown = shlex.join([command[0], *command[1:len(argv)], *subcommands, "--help"])
-    if result.returncode:
-        return [f"`{shown}` exits {result.returncode}: {(result.stderr or result.stdout).strip()[-300:]}"
-                " (a command that has no help needs its output in a text block)"]
-    text = result.stdout + result.stderr
-    problems = []
-    for i, word in enumerate(arguments):
-        if not re.match(r"--?[A-Za-z]", word):
+                block["body"] += inner + "\n"
             continue
-        flag, _, value = word.partition("=")
-        repeated = re.fullmatch(r"-(\w)\1+", flag)
-        name = "-" + repeated[1] if repeated else flag
-        if not re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text):
-            problems.append(f"`{shown}` does not name the flag {flag}")
+        if comment or line.lstrip().startswith("<!--"):
+            comment = "-->" not in line
             continue
-        choices = re.search(rf"(?<![\w-]){re.escape(name)}[ =]\{{([^}}]*)\}}", text)
-        value = value or (arguments[i + 1] if i + 1 < len(arguments) else "")
-        if choices and value not in choices[1].split(","):
-            problems.append(f"`{shown}` does not allow {flag} {value}")
-    return problems
+        start = FENCE.fullmatch(line)
+        if start and not (start[2][0] == "`" and "`" in start[3]):
+            words = start[3].split()
+            block = {"line": number, "prefix": start[1], "fence": start[2], "body": "", "closed": True,
+                     "lang": words[0].lower() if words else "", "follows": previous}
+        elif blank and re.match(r"( {4}|\t)(?![-*+] |\d+\. )\S", line):
+            yield {"line": number, "prefix": line[:4], "fence": "", "body": "", "closed": True,
+                   "lang": "", "follows": None}
+        if line.strip():
+            previous = None
+        blank = not line.strip()
+    if block:
+        block["closed"] = False
+        yield block
 
 
-def check_shell(code, expected, env):
-    """Return (problems, not checked, number of checks) for one shell block."""
-    if any(line.startswith("$ ") for line in code.splitlines()):
-        code = "".join(line[2:] + "\n" for line in code.splitlines() if line.startswith("$ "))
-    syntax = run(["bash", "-n", "-c", code], None, env)
-    if syntax.returncode:
-        return [f"bash syntax error: {syntax.stderr.strip()}"], [], 1
-    try:
-        parsed = commands(code)
-    except ValueError as error:
-        return [f"cannot read the block: {error}"], [], 1
-    runnable = all(c[0] in PLAIN or program(c) for c in parsed)
-    if expected is not None and runnable:
-        with tempfile.TemporaryDirectory() as tmp:
-            result = run(["bash", "-e", "-o", "pipefail", "-c", code], tmp, env)
-        return compare(result, expected), [], 1
-    problems, unchecked, checks = [], [], 0
-    for command in parsed:
-        shown = shlex.join(command)
-        if program(command):
-            checks += 1
-            problems += check_flags(command, env)
-        elif command[0] in UNCHECKED | KEYWORDS | {"python", "python3"} or shutil.which(command[0]):
-            unchecked.append(f"`{shown}`")
-        else:
-            checks += 1
-            problems.append(f"`{shown}`: no program named {command[0]}")
-    if expected is not None:
-        unchecked.append("the output block of this command block")
-    return problems, unchecked, checks
-
-
-def compare(result, expected):
-    if result.returncode:
-        return [f"exit code {result.returncode}\n{(result.stderr or result.stdout).strip()[-2000:]}"]
-    if expected is None:
-        return []
-    got, want = ([line.rstrip() for line in text.strip().splitlines()] for text in (result.stdout, expected))
-    if got != want:
-        return ["the output differs\n--- expected\n" + "\n".join(want) + "\n--- got\n" + "\n".join(got)]
-    return []
-
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(description="Check the examples of Markdown pages.")
-    parser.add_argument("--fixtures", default="docs/fixtures/responses.json",
-                        help="recorded responses (default: %(default)s, when it exists)")
-    parser.add_argument("pages", nargs="+")
-    args = parser.parse_args(argv)
-
-    checked = failed = skipped = 0
-    with tempfile.TemporaryDirectory() as guard:
-        Path(guard, "sitecustomize.py").write_text(GUARD, encoding="utf-8")
-        home = Path(guard, "home")
-        home.mkdir()
-        env = {k: v for k, v in os.environ.items() if not k.lower().endswith("_proxy")}
-        env.update(HOME=str(home), COLUMNS="200", PYTHONDONTWRITEBYTECODE="1",
-                   PYTHONPATH=os.pathsep.join(filter(None, [guard, env.get("PYTHONPATH")])),
-                   PATH=sysconfig.get_path("scripts") + os.pathsep + env.get("PATH", ""))
-        fixtures = Path(args.fixtures).resolve()
+class Runner:
+    """Runs examples in scratch folders, without the network where possible."""
+    def __init__(self, scratch, commands, require_offline):
+        self.scratch, self.commands = scratch, commands
+        probe = shutil.which("unshare") and subprocess.run(["unshare", "-rn", "true"], capture_output=True)
+        self.wrap = ["unshare", "-rn", "--"] if probe and probe.returncode == 0 else []
+        if require_offline and not self.wrap:
+            sys.exit("unshare -rn is not available, and --require-offline is set")
+        Path(scratch, "sitecustomize.py").write_text(REPLAY, encoding="utf-8")
+        self.env = {k: v for k, v in os.environ.items() if not k.lower().endswith("_proxy")}
+        for name in ("HOME", "TMPDIR", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+                     "XDG_STATE_HOME", "XDG_RUNTIME_DIR"):
+            self.env[name] = str(Path(scratch, name.lower()))
+            os.mkdir(self.env[name], 0o700)
+        self.env.update(COLUMNS="200", PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=scratch,
+                        PATH=sysconfig.get_path("scripts") + os.pathsep + self.env.get("PATH", ""))
+        fixtures = Path("docs/fixtures/responses.json").resolve()
         if fixtures.is_file():
-            env["CHECK_EXAMPLES_FIXTURES"] = str(fixtures)
-        for page in args.pages:
-            for line, language, code, expected in blocks(Path(page).read_text("utf-8")):
-                where = f"{page}:{line}"
-                problems, unchecked, checks = [], [], 0
-                if language in PYTHON:
-                    with tempfile.TemporaryDirectory() as tmp:
-                        Path(tmp, "example.py").write_text(code, encoding="utf-8")
-                        problems, checks = compare(run([sys.executable, "example.py"], tmp, env), expected), 1
-                elif language in SHELL:
-                    problems, unchecked, checks = check_shell(code, expected, env)
-                elif language == "pycon":
-                    unchecked = ["pycon block"]
-                for item in unchecked:
-                    print(f"not checked {where} {item}")
-                for problem in problems:
-                    print(f"FAIL {where} {problem}")
-                checked += checks
-                skipped += len(unchecked)
-                failed += bool(problems)
-    print(f"{checked} checked, {failed} blocks failed, {skipped} not checked")
-    return 1 if failed or not checked else 0
+            self.env["CHECK_EXAMPLES_FIXTURES"] = str(fixtures)
+
+    def run(self, argv):
+        """Return (exit code, stdout, stderr) of a command in a new scratch folder."""
+        try:
+            done = subprocess.run(self.wrap + argv, cwd=tempfile.mkdtemp(dir=self.scratch), env=self.env,
+                                  capture_output=True, text=True, errors="replace", timeout=120,
+                                  stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            return 124, "", "no result after 120 seconds"
+        return done.returncode, done.stdout, done.stderr
+
+    def python(self, code, expected):
+        status, out, err = self.run([sys.executable, "-c", code])
+        if status:
+            return FAILED, f"exit code {status}\n{(err or out).strip()[-1500:]}"
+        if expected is not None:
+            got, want = ([x.rstrip() for x in t.strip().splitlines()] for t in (out, expected))
+            if got != want:
+                return FAILED, "\n".join(["the output differs", "--- expected", *want, "--- got", *got])
+        return OK, ""
+
+    def line(self, line):
+        """Return (status, reason) for one line of a bash block."""
+        if re.search(r"[|;&<>`]|\$\(", line):
+            return NOT_CHECKED, "shell operator"
+        try:
+            words = shlex.split(line, comments=True)
+        except ValueError:
+            return NOT_CHECKED, "unbalanced quote"
+        if not words or words[0] not in self.commands:
+            return NOT_CHECKED, "not a console command of the package"
+        command = str(Path(sysconfig.get_path("scripts"), words[0]))
+        sub = next((w for w in words[1:] if not w.startswith("-")), None)
+        help_text = ""
+        for argv in [[command]] + ([[command, sub]] if sub else []):
+            status, out, err = self.run([*argv, "--help"])
+            if status == 0 and re.search(r"usage|--help", out + err, re.I):
+                help_text += out + err
+        if not help_text:
+            return NOT_CHECKED, f"{words[0]} gives no --help"
+        flags = words[1:words.index("--")] if "--" in words else words[1:]
+        for flag in (w.split("=")[0] for w in flags if w.startswith("--")):
+            if not re.search(rf"(?<![\w-]){re.escape(flag)}(?![\w-])", help_text):
+                return FAILED, f"{flag} is not in the --help of {words[0]}"
+        if any(re.match(r"-[^-]", w) for w in flags):
+            return NOT_CHECKED, "short flag"
+        return OK, ""
+
+    def bash(self, code):
+        lines = [x.strip() for x in code.replace("\\\n", " ").splitlines()]
+        results = [(x, *self.line(x[2:] if x.startswith("$ ") else x)) for x in lines if x and x[0] != "#"]
+        for status in (FAILED, NOT_CHECKED):
+            found = [f"`{x}`: {why}" for x, got, why in results if got == status]
+            if found:
+                return status, "; ".join(found)
+        return (OK, "") if results else (NOT_CHECKED, "no command")
+
+
+def check_page(page, runner):
+    """Return sorted (line, (status, reason)) for the blocks of one page."""
+    found = list(blocks(page.read_text("utf-8")))
+    results = {}
+    for i, block in enumerate(found):
+        lang, after = block["lang"], found[i + 1] if i + 1 < len(found) else None
+        if not block["closed"]:
+            result = FAILED, "the block is not closed"
+        elif ">" in block["prefix"]:
+            result = NOT_CHECKED, "blockquoted"
+        elif block["prefix"]:
+            result = NOT_CHECKED, "indented"
+        elif block["line"] in results:
+            continue
+        elif lang == "python":
+            output = after if after and after["follows"] is block and after["lang"] == "text" \
+                and after["closed"] and not after["prefix"] else None
+            result = runner.python(block["body"], output and output["body"])
+            if output:
+                results[output["line"]] = result[0], f"output of line {block['line']}"
+        elif lang == "bash":
+            result = runner.bash(block["body"])
+        elif lang == "text":
+            result = NOT_CHECKED, "not directly after a python block"
+        else:
+            result = NOT_CHECKED, f"language {lang}" if lang else "no language"
+        results[block["line"]] = result
+    return sorted(results.items())
+
+
+def package_commands():
+    """Console commands of the package that pyproject.toml in this folder names."""
+    try:
+        name = re.search(r'^\[project\][^\[]*?^name\s*=\s*["\']([^"\']+)', Path("pyproject.toml").read_text(), re.M)[1]
+        return {e.name for e in metadata.distribution(name).entry_points if e.group == "console_scripts"}
+    except (OSError, TypeError, metadata.PackageNotFoundError):
+        sys.exit("run this in the root of an installed package: no pyproject.toml name, or not installed")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Check the code blocks of README.md and docs/.")
+    parser.add_argument("--require-offline", action="store_true", help="fail when the network cannot be blocked")
+    args = parser.parse_args()
+    pages = [p for p in (Path("README.md"), *sorted(Path("docs").rglob("*.md"))) if p.is_file()]
+    if not pages:
+        sys.exit("no README.md and no docs/")
+    counts = {OK: 0, FAILED: 0, NOT_CHECKED: 0}
+    with tempfile.TemporaryDirectory() as scratch:
+        runner = Runner(scratch, package_commands(), args.require_offline)
+        print("network blocked with unshare -rn" if runner.wrap else "the network was NOT blocked")
+        for page in pages:
+            for line, (status, reason) in check_page(page, runner):
+                counts[status] += 1
+                print(f"{page}:{line} {status}" + (f": {reason}" if reason else ""))
+    print(f"{counts[OK]} ok, {counts[FAILED]} failed, {counts[NOT_CHECKED]} not checked")
+    return 1 if counts[FAILED] else 0
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 # Page
 
 ```bash
-docs-sample --name you
+docs-sample go --fast
 ```

@@ -1,6 +1,7 @@
 name: Docs examples
 
-# Installs the calling repository and checks the examples of its README and docs/.
+# Installs the calling repository and lists the code blocks of README.md and docs/**/*.md
+# with a status each. A failed block fails the job.
 on:
   workflow_call:
     inputs:
@@ -19,9 +20,6 @@ on:
         description: extras of the package to install, comma separated
         type: string
         default: ""
-      pages:
-        type: string
-        default: "README.md docs/*.md"
 
 permissions:
   contents: read
@@ -58,10 +56,11 @@ jobs:
           path: _docs_checker
           persist-credentials: false
 
+      # Ubuntu runners refuse unprivileged user namespaces, which unshare -rn needs.
+      - name: Allow unshare
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Check the examples
         working-directory: ${{ inputs.directory }}
-        env:
-          PAGES: ${{ inputs.pages }}
-        # PAGES is unquoted so that the shell expands the globs.
         run: |
-          "$RUNNER_TEMP/docs-venv/bin/python" "$GITHUB_WORKSPACE/_docs_checker/scripts/check_examples.py" $PAGES
+          "$RUNNER_TEMP/docs-venv/bin/python" "$GITHUB_WORKSPACE/_docs_checker/scripts/check_examples.py" --require-offline
