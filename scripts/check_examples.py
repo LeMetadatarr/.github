@@ -141,6 +141,8 @@ class Runner:
             status, out, err = self.run([*argv, "--help"])
             if status == 0 and re.search(r"usage|--help", out + err, re.I):
                 help_text += out + err
+            elif status and help_text and sub == words[1]:
+                return FAILED, f"`{words[0]} {sub} --help` exits {status}"
         if not help_text:
             return NOT_CHECKED, f"{words[0]} gives no --help"
         flags = words[1:words.index("--")] if "--" in words else words[1:]

@@ -38,6 +38,13 @@ def test_python_output(tmp_path):
     assert found[1] == "failed: output of line 1"
 
 
+def test_non_zero_exit_fails_even_with_the_expected_output(tmp_path):
+    page = block("python", "print(4)\nraise SystemExit(1)") + block("text", "4")
+    result, found = check(tmp_path, page)
+    assert result.returncode == 1
+    assert found == ["failed: exit code 1", "failed: output of line 1"]
+
+
 def test_broken_python(tmp_path):
     result, found = check(tmp_path, block("python", "import no_such_module"))
     assert result.returncode == 1
@@ -67,6 +74,7 @@ def test_blocks_that_are_not_run(tmp_path, page, expected):
     ("docs-sample --verbose go --fast", "ok"),
     ("docs-sample --verbose go --fats",
      "failed: `docs-sample --verbose go --fats`: --fats is not in the --help of docs-sample"),
+    ("docs-sample nope\ndocs-sample go", "failed: `docs-sample nope`: `docs-sample nope --help` exits 2"),
     ("docs-sample -xy", "not checked: `docs-sample -xy`: short flag"),
     ("docs-sample -n5", "not checked: `docs-sample -n5`: short flag"),
     ("docs-sample --bad | cat", "not checked: `docs-sample --bad | cat`: shell operator"),

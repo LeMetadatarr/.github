@@ -7,7 +7,7 @@ on:
     inputs:
       python_version:
         type: string
-        default: "3.12"
+        default: "3.11"  # the lowest version of the org
       checker_ref:
         description: ref of LeMetadatarr/.github that holds the checker
         type: string
