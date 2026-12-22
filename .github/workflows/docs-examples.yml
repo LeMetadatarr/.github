@@ -1,0 +1,66 @@
+name: Docs examples
+
+# Installs the calling repository and lists the code blocks of README.md and docs/**/*.md
+# with a status each. A failed block fails the job.
+on:
+  workflow_call:
+    inputs:
+      python_version:
+        type: string
+        default: "3.11"  # the lowest version of the org
+      checker_ref:
+        description: ref of LeMetadatarr/.github that holds the checker
+        type: string
+        default: dev
+      directory:
+        description: directory of the package in the calling repository
+        type: string
+        default: "."
+      extras:
+        description: extras of the package to install, comma separated
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  docs_examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Install the repository
+        working-directory: ${{ inputs.directory }}
+        env:
+          EXTRAS: ${{ inputs.extras }}
+        run: |
+          uv venv "$RUNNER_TEMP/docs-venv"
+          uv pip install --prerelease=allow -p "$RUNNER_TEMP/docs-venv/bin/python" ".${EXTRAS:+[$EXTRAS]}"
+
+      - name: Checkout the checker
+        uses: actions/checkout@v7
+        with:
+          repository: LeMetadatarr/.github
+          ref: ${{ inputs.checker_ref }}
+          path: _docs_checker
+          persist-credentials: false
+
+      # Ubuntu runners refuse unprivileged user namespaces, which unshare -rn needs.
+      - name: Allow unshare
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Check the examples
+        working-directory: ${{ inputs.directory }}
+        run: |
+          "$RUNNER_TEMP/docs-venv/bin/python" "$GITHUB_WORKSPACE/_docs_checker/scripts/check_examples.py" --require-offline

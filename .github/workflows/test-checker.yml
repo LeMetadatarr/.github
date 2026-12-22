@@ -1,0 +1,37 @@
+name: Test the docs checker
+
+on:
+  pull_request:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install uv
+        run: pip install uv
+      - run: uv pip install --system pytest requests ./tests/sample
+      # Ubuntu runners refuse unprivileged user namespaces, which unshare -rn needs.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: pytest tests/test_check_examples.py -q
+
+  sample:
+    uses: ./.github/workflows/docs-examples.yml
+    with:
+      directory: tests/sample
+      checker_ref: ${{ github.event.pull_request.head.sha || github.sha }}
