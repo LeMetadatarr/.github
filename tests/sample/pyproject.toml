@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "docs-sample"
+version = "0"
+description = "Sample package for the test of the docs examples workflow"
+
+[project.scripts]
+docs-sample = "docs_sample:main"
+
+[tool.setuptools]
+py-modules = ["docs_sample"]
