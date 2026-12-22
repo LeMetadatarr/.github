@@ -75,6 +75,13 @@ def test_blocks_that_are_not_run(tmp_path, page, expected):
     ("docs-sample --verbose go --fats",
      "failed: `docs-sample --verbose go --fats`: --fats is not in the --help of docs-sample"),
     ("docs-sample nope\ndocs-sample go", "failed: `docs-sample nope`: `docs-sample nope --help` exits 2"),
+    ("docs-sample --name x/#a --nope",
+     "failed: `docs-sample --name x/#a --nope`: --nope is not in the --help of docs-sample"),
+    ("docs-sample go deep --deeper", "not checked: `docs-sample go deep --deeper`: "
+     "--deeper is not in the --help read, and the subcommand is not clear"),
+    ("docs-sample --name x go --quick", "not checked: `docs-sample --name x go --quick`: "
+     "--quick is not in the --help read, and the subcommand is not clear"),
+    ("docs-sample --name a  # --nope", "ok"),
     ("docs-sample -xy", "not checked: `docs-sample -xy`: short flag"),
     ("docs-sample -n5", "not checked: `docs-sample -n5`: short flag"),
     ("docs-sample --bad | cat", "not checked: `docs-sample --bad | cat`: shell operator"),

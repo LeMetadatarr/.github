@@ -10,6 +10,9 @@ def main():
     parser.add_argument("-n", type=int)
     go = parser.add_subparsers(dest="command").add_parser("go")
     go.add_argument("--fast", action="store_true")
+    go.add_argument("--quick", action="store_true")
+    deep = go.add_subparsers(dest="nested").add_parser("deep")
+    deep.add_argument("--deeper", action="store_true")
     print("hello", parser.parse_args().name)
 
 

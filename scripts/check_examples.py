@@ -129,9 +129,10 @@ class Runner:
         if re.search(r"[|;&<>`]|\$\(", line):
             return NOT_CHECKED, "shell operator"
         try:
-            words = shlex.split(line, comments=True)
+            words = shlex.split(line)
         except ValueError:
             return NOT_CHECKED, "unbalanced quote"
+        words = words[:next((i for i, w in enumerate(words) if w.startswith("#")), len(words))]
         if not words or words[0] not in self.commands:
             return NOT_CHECKED, "not a console command of the package"
         command = str(Path(sysconfig.get_path("scripts"), words[0]))
@@ -148,6 +149,8 @@ class Runner:
         flags = words[1:words.index("--")] if "--" in words else words[1:]
         for flag in (w.split("=")[0] for w in flags if w.startswith("--")):
             if not re.search(rf"(?<![\w-]){re.escape(flag)}(?![\w-])", help_text):
+                if sum(not w.startswith("-") for w in flags) > 1:
+                    return NOT_CHECKED, f"{flag} is not in the --help read, and the subcommand is not clear"
                 return FAILED, f"{flag} is not in the --help of {words[0]}"
         if any(re.match(r"-[^-]", w) for w in flags):
             return NOT_CHECKED, "short flag"
