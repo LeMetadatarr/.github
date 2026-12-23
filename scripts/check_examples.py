@@ -209,7 +209,8 @@ def main():
     parser = argparse.ArgumentParser(description="Check the code blocks of README.md and docs/.")
     parser.add_argument("--require-offline", action="store_true", help="fail when the network cannot be blocked")
     args = parser.parse_args()
-    pages = [p for p in (Path("README.md"), *sorted(Path("docs").rglob("*.md"))) if p.is_file()]
+    readme = [p for p in Path().iterdir() if p.name.lower() == "readme.md"]
+    pages = [p for p in (*readme, *sorted(Path("docs").rglob("*.md"))) if p.is_file()]
     if not pages:
         sys.exit("no README.md and no docs/")
     counts = {OK: 0, FAILED: 0, NOT_CHECKED: 0}
