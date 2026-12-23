@@ -1,5 +1,5 @@
 # Client contract
-<!-- agent-hint: the rules that every client package in this org follows; a test kit in harvestkit will check them -->
+<!-- agent-hint: the rules that every client package in this org follows; harvestkit.testkit checks part of them -->
 
 A client package reads one service and returns typed records. These are the rules that each client must follow. Each rule has an ID, for tests and reviews to name.
 
@@ -38,12 +38,12 @@ class UnreadableReply(ExampleError):
 - **E3** The message names the operation and the item. It holds no key, token, cookie or password.
 - **E4** `Unavailable` has `status` (the HTTP status or `None`) and `retry_after` (seconds or `None`).
 - **E5** A call that asks several sources returns a list with an attribute `failed`, which maps the name of each failed source to its error. When no source gives a hit and at least one failed, it raises `Unavailable` with all their names in the message.
-- **E6** An error class also inherits the error that a caller caught before for that failure. Then the `except` of the caller still works. `AccessDenied` can be a subclass of `Unavailable`.
+- **E6** An error class also inherits every error that a caller caught before for that failure, so the `except` of the caller still works. `AccessDenied` can be a subclass of `Unavailable`.
 
 ## Requests
 
 - **Q1** Every request has a time limit, and the client takes it as an argument. A client that has a default limit keeps it. A client with no limit uses 30 seconds. For a search that sends several requests, the caller can also set a limit for the whole call. A client adds none by itself. The time that a caller spends between two items does not count. A package whose default differs from 30 seconds documents it.
-- **Q2** The package keeps to one request rate for each host. When `Retry-After` is longer than the time that is left, the call raises `Unavailable` at once.
+- **Q2** The package keeps to one request rate for each host. When the caller set a limit and `Retry-After` is longer than the time that is left, the call raises `Unavailable` at once. Without such a limit, a client waits for a `Retry-After` of up to 60 seconds. For a longer one, it raises `Unavailable` at once.
 - **Q3** The caller can pass a session. The package changes no setting of that session and no state outside the package, such as the root logger or the environment.
 - **Q4** An import sends no request, writes no file and configures no logging.
 - **Q5** A key goes in a header when the service permits it. It never reaches a log, a cache file or saved progress.
