@@ -1,7 +1,7 @@
 # Client contract
 <!-- agent-hint: the rules that every client package in this org follows; a test kit in harvestkit will check them -->
 
-A client package reads one service and returns typed records. Each rule has an ID, for tests and reviews to name.
+A client package reads one service and returns typed records. These are the rules that each client must follow. Each rule has an ID, for tests and reviews to name.
 
 ## Results
 
@@ -30,14 +30,14 @@ class AccessDenied(ExampleError):
     """The key or login is missing or refused: 401 or 403 without a block page."""
 
 class UnreadableReply(ExampleError):
-    """The service answered with a layout that the parser does not know."""
+    """The parser does not know the layout, or cannot tell a miss from a failure."""
 ```
 
 - **E1** A failed request or reply raises one of these classes. An export raises the errors of `harvestkit`. An error of `requests` or of the parser is its `__cause__`.
 - **E2** A wrong argument raises `ValueError` or `TypeError` before any request.
 - **E3** The message names the operation and the item. It holds no key, token, cookie or password.
 - **E4** `Unavailable` has `status` (the HTTP status or `None`) and `retry_after` (seconds or `None`).
-- **E5** A call that asks several sources returns a list with an attribute `failed`, which maps the name of each failed source to its error. It raises when no source gives a hit and at least one failed.
+- **E5** A call that asks several sources returns a list with an attribute `failed`, which maps the name of each failed source to its error. When no source gives a hit and at least one failed, it raises `Unavailable` with all their names in the message.
 
 ## Requests
 

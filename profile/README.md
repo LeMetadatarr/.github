@@ -26,7 +26,7 @@ datasets live. Most repos ship a `dataset.py` module that exports the
 client's data as Hugging Face-compatible JSONL/parquet configs, matching
 what is published under LeData.
 
-Every client follows the [client contract](https://github.com/LeMetadatarr/.github/blob/dev/docs/client-contract.md): the rules for results, errors, requests and exports.
+The [client contract](https://github.com/LeMetadatarr/.github/blob/dev/docs/client-contract.md) holds the rules that each client must follow for results, errors, requests and exports.
 
 ## Transport / infrastructure
 
