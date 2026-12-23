@@ -42,7 +42,7 @@ class UnreadableReply(ExampleError):
 
 ## Requests
 
-- **Q1** Every request has a time limit, and the client takes it as an argument. A client that has a default limit keeps it. A client with no limit uses 30 seconds. A search that sends several requests also has a limit for the whole call, which the caller can set. The time that a caller spends between two items does not count. A package that needs a browser documents a longer default.
+- **Q1** Every request has a time limit, and the client takes it as an argument. A client that has a default limit keeps it. A client with no limit uses 30 seconds. For a search that sends several requests, the caller can also set a limit for the whole call. A client adds none by itself. The time that a caller spends between two items does not count. A package whose default differs from 30 seconds documents it.
 - **Q2** The package keeps to one request rate for each host. When `Retry-After` is longer than the time that is left, the call raises `Unavailable` at once.
 - **Q3** The caller can pass a session. The package changes no setting of that session and no state outside the package, such as the root logger or the environment.
 - **Q4** An import sends no request, writes no file and configures no logging.
