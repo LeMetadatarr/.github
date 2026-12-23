@@ -34,6 +34,16 @@ The **PyPI** column of each table says how to get a package.
 - `other`: the name on PyPI belongs to a different project. Clone the
   repository. Do not install the name from PyPI.
 
+To install a repository from a clone, for example `pymal`:
+
+```bash
+git clone https://github.com/LeMetadatarr/pymal
+cd pymal
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow -e .
+```
+
 ## Across sources
 
 | Repo | Purpose | PyPI |
