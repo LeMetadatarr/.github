@@ -38,7 +38,7 @@ class UnreadableReply(ExampleError):
 - **E3** The message names the operation and the item. It holds no key, token, cookie or password.
 - **E4** `Unavailable` has `status` (the HTTP status or `None`) and `retry_after` (seconds or `None`).
 - **E5** A call that asks several sources returns a list with an attribute `failed`, which maps the name of each failed source to its error. When no source gives a hit and at least one failed, it raises `Unavailable` with all their names in the message.
-- **E6** An error class also inherits every error that a caller caught before for that failure, so the `except` of the caller still works. `AccessDenied` can be a subclass of `Unavailable`.
+- **E6** An error class also inherits every error that a caller caught before for that failure. So the `except` of the caller still works. `AccessDenied` can be a subclass of `Unavailable`.
 
 ## Requests
 
