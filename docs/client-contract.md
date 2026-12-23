@@ -52,7 +52,7 @@ class UnreadableReply(ExampleError):
 ## Exports
 
 - **X1** An export runs on `harvestkit`. The package has no resume code of its own.
-- **X2** An export that stops early is marked partial, and the next run continues it. A plain run of a harvest that reached its end does not. A source calls `item_failed` for an item that it cannot get. It calls `cut_short` for a part that the site ends before all of it. The dataset is then partial, with the reason `failed items` or `cut`, and `--refresh` collects again.
+- **X2** An export that stops early is marked partial, and the next run continues it. A plain run of a harvest that reached its end collects nothing again, failed items included. A source calls `item_failed` for an item that it cannot get. It calls `cut_short` for a part that the site ends before all of it. The dataset is then partial, with the reason `failed items` or `cut`, and `--refresh` collects again.
 - **X3** Each row has its source address and the licence of the data. `publish` also needs the licence. It pushes a partial dataset with a warning, and the card says why (`why_partial`). With `require_complete` it refuses the dataset.
 
 ## Changes
