@@ -7,7 +7,7 @@ A client package reads one service and returns typed records. Each rule has an I
 
 - **R1** An empty result means that the service answered and has nothing. A failure never gives an empty result, `None` or a record with empty fields.
 - **R2** `get_*` returns one record, or raises `NotFound`. `search_*` and `list_*` return an empty list when nothing matches.
-- **R3** A result that is cut short raises. A call that stops at a limit that the caller set is complete.
+- **R3** A result that is cut short raises, except as E5 says. A call that stops at a limit that the caller set is complete.
 - **R4** A value that the service does not give is `None`. It is never `0`, `False`, `""` or a guess.
 - **R5** Public calls return typed objects, never raw dictionaries. A media release has `to_release()`, which returns a `mediavocab` record.
 - **R6** An `iter_*` call checks its arguments when it is called, not at the first item. It gives the items it has, then raises on a failure.
@@ -34,7 +34,7 @@ class UnreadableReply(ExampleError):
 - **E2** A wrong argument raises `ValueError` or `TypeError` before any request.
 - **E3** The message names the operation and the item. It holds no key, token, cookie or password.
 - **E4** `Unavailable` has `status` (the HTTP status or `None`) and `retry_after` (seconds or `None`).
-- **E5** A call that asks several sources gives the hits it has, and names each source that failed. It raises when all of them fail.
+- **E5** A call that asks several sources returns a list with an attribute `failed`, which maps the name of each failed source to its error. It raises when all sources fail.
 
 ## Requests
 
@@ -43,6 +43,7 @@ class UnreadableReply(ExampleError):
 - **Q3** The caller can pass a session. The package changes no setting of that session and no global state.
 - **Q4** An import sends no request, writes no file and configures no logging.
 - **Q5** A key goes in a header when the service permits it. It never reaches a log, a cache file or saved progress.
+- **Q6** Calls block. The docs say whether one client object can serve several threads, and a test with two threads proves it.
 
 ## Exports
 
