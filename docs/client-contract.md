@@ -38,10 +38,11 @@ class UnreadableReply(ExampleError):
 - **E3** The message names the operation and the item. It holds no key, token, cookie or password.
 - **E4** `Unavailable` has `status` (the HTTP status or `None`) and `retry_after` (seconds or `None`).
 - **E5** A call that asks several sources returns a list with an attribute `failed`, which maps the name of each failed source to its error. When no source gives a hit and at least one failed, it raises `Unavailable` with all their names in the message.
+- **E6** An error class also inherits the error that a caller caught before for that failure. Then the `except` of the caller still works. `AccessDenied` can be a subclass of `Unavailable`.
 
 ## Requests
 
-- **Q1** Every request has a time limit, 5 seconds by default for a search. A search that sends several requests also has a limit for the whole call. The caller can set both. The time that a caller spends between two items does not count. A package that needs a browser documents a longer default.
+- **Q1** Every request has a time limit, and the client takes it as an argument. A client that has a default limit keeps it. A client with no limit uses 30 seconds. A search that sends several requests also has a limit for the whole call, which the caller can set. The time that a caller spends between two items does not count. A package that needs a browser documents a longer default.
 - **Q2** The package keeps to one request rate for each host. When `Retry-After` is longer than the time that is left, the call raises `Unavailable` at once.
 - **Q3** The caller can pass a session. The package changes no setting of that session and no state outside the package, such as the root logger or the environment.
 - **Q4** An import sends no request, writes no file and configures no logging.
