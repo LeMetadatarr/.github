@@ -114,6 +114,11 @@ def test_repo_without_docs(tmp_path):
     assert result.stdout.splitlines()[-1] == "1 ok, 0 failed, 0 not checked"
 
 
+def test_lowercase_readme(tmp_path):
+    result, found = check(tmp_path, block("python", "raise SystemExit(3)"), "readme.md")
+    assert result.returncode == 1 and found == ["failed: exit code 3"]
+
+
 def test_subfolder(tmp_path):
     result, found = check(tmp_path, block("python", "raise SystemExit(3)"), "docs/a/b.md")
     assert result.returncode == 1 and found == ["failed: exit code 3"]
