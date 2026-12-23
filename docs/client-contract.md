@@ -33,7 +33,7 @@ class UnreadableReply(ExampleError):
     """The parser does not know the layout, or cannot tell a miss from a failure."""
 ```
 
-- **E1** A failed request or reply raises one of these classes. An error of `requests`, of `unblock_requests` or of the parser is its `__cause__`. `unblock_requests` raises `RuntimeError` for a served challenge or a FlareSolverr error. The client turns it into `Unavailable`. `harvestkit` does not wrap errors: the error that stops an export reaches the caller.
+- **E1** A failed request or reply raises one of these classes. An error of `requests`, of `unblock_requests` or of the parser is its `__cause__`. `unblock_requests` raises `RuntimeError` when a GET gets a challenge or block page, and when FlareSolverr reports a failure. An HTTP or connection error of the solver is an error of `requests`. The client turns each of them into `Unavailable`. In `flaresolverr` mode, and for a method other than GET, `unblock_requests` returns a block page as a normal response, so the client checks it with `is_challenge()` and `is_blocked()`. `harvestkit` does not wrap errors: the error that stops an export reaches the caller.
 - **E2** A wrong argument raises `ValueError` or `TypeError` before any request.
 - **E3** The message names the operation and the item. It holds no key, token, cookie or password.
 - **E4** `Unavailable` has `status` (the HTTP status or `None`) and `retry_after` (seconds or `None`).
@@ -52,7 +52,7 @@ class UnreadableReply(ExampleError):
 ## Exports
 
 - **X1** An export runs on `harvestkit`. The package has no resume code of its own.
-- **X2** An export that stops early is marked partial, and the next run continues it. A source calls `item_failed` for an item that it cannot get. It calls `cut_short` for a part that the site ends before all of it. The dataset is then partial, with the reason `failed items` or `cut`, and `--refresh` collects again.
+- **X2** An export that stops early is marked partial, and the next run continues it. A plain run of a harvest that reached its end does not. A source calls `item_failed` for an item that it cannot get. It calls `cut_short` for a part that the site ends before all of it. The dataset is then partial, with the reason `failed items` or `cut`, and `--refresh` collects again.
 - **X3** Each row has its source address and the licence of the data. `publish` also needs the licence. It pushes a partial dataset with a warning, and the card says why (`why_partial`). With `require_complete` it refuses the dataset.
 
 ## Changes

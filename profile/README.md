@@ -6,8 +6,16 @@ sources, and they build open datasets for speech and language work. The
 datasets are in the [LeData](https://huggingface.co/LeData) organisation on
 Hugging Face.
 
+Clients return typed records. Media releases use the shared `mediavocab` schema.
+The substance and language clients collect names and pronunciations, for speech
+recognition, speech synthesis and entity recognition.
+
 The [client contract](https://github.com/LeMetadatarr/.github/blob/dev/docs/client-contract.md)
 holds the rules for the results, errors, requests and exports of each client.
+
+Start with [metadatarr](https://github.com/LeMetadatarr/metadatarr) to look up
+a film, series, album or book across sources. Take the client of one site from
+the tables below when you need only that site.
 
 ## Install
 
@@ -19,21 +27,14 @@ uv pip install --prerelease=allow tutubo
 
 The **PyPI** column of each table says how to get a package.
 
-- `yes`: install it by the name of the repository.
-- `no`: it is not on PyPI. Clone the repository and run `uv pip install -e .` in it.
+- `yes`: install it by the name of the repository, with `--prerelease=allow`
+  as above. Without the option you can get a much older version.
+- `no`: it is not on PyPI. Clone the repository and run `uv pip install --prerelease=allow -e .`
+  in it.
 - `other`: the name on PyPI belongs to a different project. Clone the
   repository. Do not install the name from PyPI.
 
-## Tools
-
-| Repo | Purpose | PyPI |
-| --- | --- | --- |
-| [unblock_requests](https://github.com/LeMetadatarr/unblock_requests) | `requests.Session` subclass that bypasses Cloudflare via curl_cffi, FlareSolverr, or the Wayback Machine | yes |
-| [anon_requests](https://github.com/LeMetadatarr/anon_requests) | Anonymous / proxy-rotated requests | yes |
-| [sitemapper](https://github.com/LeMetadatarr/sitemapper) | Site discovery and URL enumeration (sitemap.xml, robots.txt, crawl fallback) | other |
-| [harvestkit](https://github.com/LeMetadatarr/harvestkit) | Engine for resumable bulk harvests: checkpoint, manifest and publication | yes |
-
-## Orchestration
+## Across sources
 
 | Repo | Purpose | PyPI |
 | --- | --- | --- |
@@ -130,7 +131,18 @@ The **PyPI** column of each table says how to get a package.
 | [pytvmaze](https://github.com/LeMetadatarr/pytvmaze) | TVmaze shows | other |
 | [pywikidata](https://github.com/LeMetadatarr/pywikidata) | Wikidata entities | other |
 
-These run on [harvestkit](https://github.com/LeMetadatarr/harvestkit).
+These collect a whole catalogue into a dataset and run on
+[harvestkit](https://github.com/LeMetadatarr/harvestkit). To look up single
+items, use metadatarr.
+
+## Tools
+
+| Repo | Purpose | PyPI |
+| --- | --- | --- |
+| [unblock_requests](https://github.com/LeMetadatarr/unblock_requests) | `requests.Session` subclass that bypasses Cloudflare via curl_cffi, FlareSolverr, or the Wayback Machine | yes |
+| [anon_requests](https://github.com/LeMetadatarr/anon_requests) | Anonymous / proxy-rotated requests | yes |
+| [sitemapper](https://github.com/LeMetadatarr/sitemapper) | Site discovery and URL enumeration (sitemap.xml, robots.txt, crawl fallback) | other |
+| [harvestkit](https://github.com/LeMetadatarr/harvestkit) | Engine for resumable bulk harvests: checkpoint, manifest and publication | yes |
 
 ## AI transparency
 
