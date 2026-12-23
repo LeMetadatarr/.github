@@ -29,10 +29,9 @@ The **PyPI** column of each table says how to get a package.
 
 - `yes`: install it by the name of the repository, with `--prerelease=allow`
   as above. Without the option you can get a much older version.
-- `no`: it is not on PyPI. Clone the repository and run `uv pip install --prerelease=allow -e .`
-  in it.
-- `other`: the name on PyPI belongs to a different project. Clone the
-  repository. Do not install the name from PyPI.
+- `no`: it is not on PyPI. Install it from a clone, as below.
+- `other`: the name on PyPI belongs to a different project. Install it from a
+  clone, as below. Do not install the name from PyPI.
 
 To install a repository from a clone, for example `pymal`:
 
