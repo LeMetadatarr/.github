@@ -38,7 +38,7 @@ class UnreadableReply(ExampleError):
 
 ## Requests
 
-- **Q1** Every request has a time limit. The caller can set it.
+- **Q1** Every request has a time limit, 5 seconds by default for a search. A search that sends several requests also has a limit for the whole call. The caller can set both.
 - **Q2** The package keeps to one request rate for each host, and obeys `Retry-After`.
 - **Q3** The caller can pass a session. The package changes no setting of that session and no global state.
 - **Q4** An import sends no request, writes no file and configures no logging.
